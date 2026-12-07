@@ -1,0 +1,54 @@
+name: GitHub Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: portfolio-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: vars.PORTFOLIO_PAGES_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - name: Build portfolio
+        env:
+          PORTFOLIO_BASE: ${{ steps.pages.outputs.base_path }}/
+          PORTFOLIO_PUBLIC_URL: ${{ steps.pages.outputs.base_url }}/
+          VITE_CONTACT_API: ${{ vars.PORTFOLIO_CONTACT_API }}
+          VITE_GOOGLE_PUBLIC_FORM: ${{ vars.PORTFOLIO_GOOGLE_PUBLIC_FORM }}
+        run: |
+          case "${VITE_GOOGLE_PUBLIC_FORM:-$VITE_CONTACT_API}" in
+            https://*) npm run build ;;
+            *) echo "Set a public HTTPS contact endpoint."; exit 1 ;;
+          esac
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
